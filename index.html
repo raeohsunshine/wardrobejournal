@@ -13,13 +13,17 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header><h1 id="title">Closet</h1></header>
+  <header>
+    <h1 id="title">Closet</h1>
+    <button type="button" id="settings" aria-label="Settings">⚙︎</button>
+  </header>
   <main id="screen"></main>
   <nav aria-label="Main">
     <button type="button" data-tab="closet">Closet</button>
     <button type="button" data-tab="journal">Journal</button>
   </nav>
   <script src="vendor/dexie-4.0.11.min.js"></script>
+  <script src="vendor/jszip-3.10.1.min.js"></script>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

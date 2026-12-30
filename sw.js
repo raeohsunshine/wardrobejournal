@@ -1,8 +1,8 @@
 // Change VERSION every time you publish a change, or phones keep the old files.
-const VERSION = 'wardrobe-v4';
+const VERSION = 'wardrobe-v5';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
-  'js/app.js', 'js/screens.js', 'js/data.js', 'js/images.js',
+  'js/app.js', 'js/screens.js', 'js/data.js', 'js/images.js', 'js/backup.js',
   'vendor/dexie-4.0.11.min.js', 'vendor/jszip-3.10.1.min.js',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
