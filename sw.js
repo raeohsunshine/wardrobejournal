@@ -1,5 +1,5 @@
 // Change VERSION every time you publish a change, or phones keep the old files.
-const VERSION = 'wardrobe-v5';
+const VERSION = 'wardrobe-v6';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/app.js', 'js/screens.js', 'js/data.js', 'js/images.js', 'js/backup.js',

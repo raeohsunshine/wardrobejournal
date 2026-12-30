@@ -36,6 +36,5 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 h1 { min-width: 0; }
 #settings { flex: none; width: 44px; height: 44px; border: 0; background: none; color: var(--muted); font-size: 1.6rem; }
 h2 { margin: 24px 0 8px; font-size: 1.25rem; }
-main div > button { display: block; width: 100%; margin-top: 8px; }
+main div:not([class]) > button { display: block; width: 100%; margin-top: 8px; }
 main > button:last-child:not(.primary) { margin-top: 24px; }
-.grid > button.card { display: flex; margin: 0; }
