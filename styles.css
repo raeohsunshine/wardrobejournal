@@ -14,6 +14,8 @@ main button:disabled { opacity: 0.5; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 main button.chip { border-radius: 22px; overflow-wrap: anywhere; }
 main button.chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+ul.chips { padding: 0; list-style: none; justify-content: center; }
+.bubble { padding: 4px 14px; border: 1px solid var(--accent); border-radius: 22px; color: var(--accent); overflow-wrap: anywhere; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 12px; }
 main button.card { display: flex; flex-direction: column; padding: 0; border: 0; min-width: 0; }
 .card img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
