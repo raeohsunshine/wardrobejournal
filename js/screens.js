@@ -95,7 +95,9 @@ async function showItem(id) {
   show(
     button('Back to closet', () => showScreen('closet')),
     el('div', { className: 'large' }, photo(item.photo, item.name)),
-    el('p', { textContent: item.tags.length ? 'Tags: ' + item.tags.map(t => t.name).join(', ') : 'No tags' }),
+    item.tags.length
+      ? el('ul', { className: 'chips' }, ...item.tags.map(t => el('li', { className: 'bubble', textContent: t.name })))
+      : el('p', { textContent: 'No tags' }),
   );
 }
 
