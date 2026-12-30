@@ -47,3 +47,23 @@ export async function getItem(id) {
   const tags = await db.tags.bulkGet(links.map(link => link.tagId));
   return { ...item, tags: tags.filter(Boolean).sort((a, b) => a.name.localeCompare(b.name)) };
 }
+
+// Everything, for a backup. When stage 5 adds journal tables, add them here,
+// in replaceAll, and in backup.js.
+export function getAll() {
+  return db.transaction('r', db.items, db.tags, db.item_tags, async () => ({
+    items: await db.items.toArray(),
+    tags: await db.tags.toArray(),
+    itemTags: await db.item_tags.toArray(),
+  }));
+}
+
+// Swaps in a checked backup. If any step fails, your current data stays as it was.
+export function replaceAll({ items, tags, itemTags }) {
+  return db.transaction('rw', db.items, db.tags, db.item_tags, async () => {
+    await Promise.all([db.items.clear(), db.tags.clear(), db.item_tags.clear()]);
+    await db.items.bulkAdd(items);
+    await db.tags.bulkAdd(tags);
+    await db.item_tags.bulkAdd(itemTags);
+  });
+}

@@ -1,5 +1,6 @@
 // Screens: what you see. Text is only ever set with textContent, never innerHTML.
-import { addItem, getItem, getItems, getTags } from './data.js';
+import { addItem, getItem, getItems, getTags, getAll, replaceAll } from './data.js';
+import { makeBackup, readBackup } from './backup.js';
 import { preparePhoto } from './images.js';
 
 let filterTagId = null; // the tag chosen in the closet, or null for all
@@ -175,4 +176,107 @@ async function showAddItem() {
   };
 
   show(form);
+}
+
+export async function showSettings() {
+  const mine = startScreen('Settings', null);
+  const { items } = await getAll();
+  if (mine !== visit) return;
+
+  const count = n => `${n} ${n === 1 ? 'item' : 'items'}`;
+  const note = text => {
+    const p = el('p', { className: 'note', textContent: text });
+    p.setAttribute('role', 'status');
+    return p;
+  };
+  const lastText = () => {
+    const saved = localStorage.getItem('lastBackup');
+    return saved ? `Last backup: ${new Date(saved).toLocaleString()}` : 'No backup yet.';
+  };
+
+  const last = note(lastText());
+  const backupNote = note('');
+  const ready = el('div');
+  const saved = () => {
+    localStorage.setItem('lastBackup', new Date().toISOString());
+    last.textContent = lastText();
+  };
+
+  const create = button('Create backup', async () => {
+    create.disabled = true;
+    ready.replaceChildren();
+    backupNote.textContent = 'Creating backup…';
+    try {
+      const file = await makeBackup(await getAll());
+      const download = () => {
+        const url = URL.createObjectURL(file);
+        el('a', { href: url, download: file.name }).click();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        saved();
+      };
+      // Sharing needs its own tap, so these buttons appear once the file is ready.
+      if (navigator.canShare?.({ files: [file] })) {
+        ready.append(button('Save or share file', async () => {
+          try {
+            await navigator.share({ files: [file] });
+            saved();
+          } catch (error) {
+            if (error.name !== 'AbortError') backupNote.textContent = 'Sharing did not work. Use “Download file”.';
+          }
+        }, 'primary'));
+      }
+      ready.append(button('Download file', download));
+      backupNote.textContent = `${file.name} is ready. Now save it.`;
+    } catch (error) {
+      console.error(error);
+      backupNote.textContent = 'Could not create the backup.';
+    }
+    create.disabled = false;
+  }, 'primary');
+
+  const restoreNote = note('');
+  const confirmBox = el('div');
+  const picker = el('input', { type: 'file', accept: '.zip,application/zip' });
+  picker.onchange = async () => {
+    const file = picker.files[0];
+    confirmBox.replaceChildren();
+    if (!file) return;
+    picker.disabled = true;
+    restoreNote.textContent = 'Checking file…';
+    try {
+      const backup = await readBackup(file);
+      const current = (await getAll()).items.length;
+      const replace = button('Replace everything', async () => {
+        replace.disabled = cancel.disabled = picker.disabled = true;
+        try {
+          await replaceAll(backup);
+          filterTagId = null;
+          if (mine === visit) showScreen('closet');
+        } catch (error) {
+          console.error(error);
+          restoreNote.textContent = 'Restore failed. Your closet has not changed.';
+          confirmBox.replaceChildren();
+          picker.disabled = false;
+        }
+      });
+      const cancel = button('Cancel', () => showSettings().catch(showProblem));
+      restoreNote.textContent = `This backup from ${backup.created.toLocaleString()} has ${count(backup.items.length)}. `
+        + `It will replace the ${count(current)} on this phone. This cannot be undone.`;
+      confirmBox.append(replace, cancel);
+    } catch (error) {
+      console.error(error);
+      restoreNote.textContent = 'This file cannot be restored. It is damaged or not a Wardrobe backup. Nothing was changed.';
+    }
+    picker.disabled = false;
+  };
+
+  show(
+    el('h2', { textContent: 'Back up' }),
+    el('p', { textContent: `${count(items.length)} on this phone.` }),
+    last, create, backupNote, ready,
+    el('h2', { textContent: 'Restore' }),
+    el('label', {}, 'Choose a backup file', picker),
+    restoreNote, confirmBox,
+    button('Back to closet', () => showScreen('closet')),
+  );
 }
