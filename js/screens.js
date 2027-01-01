@@ -170,15 +170,14 @@ async function showAddItem() {
   const trace = () => {
     if (!editor.open) opened = original;
     cropped = null;
-    acceptButton.disabled = original === opened; // on only once something changed
     hint.textContent = rectangle
       ? 'Drag from one corner to the opposite corner, then lift.'
       : 'Draw around the garment with one finger, then lift.';
+    hint.textContent += ' Or tap Accept to keep the whole photo.';
     stage.replaceChildren(makeTracer(original, points => {
       const result = cropPhoto(original, points, rectangle ? 0 : 0.04);
       if (!result) { hint.textContent = 'That shape was too small. Try a bigger one.'; return; }
       cropped = result;
-      acceptButton.disabled = false;
       hint.textContent = 'Happy with it? Tap Accept.';
       stage.replaceChildren();
       result.toBlob(blob => {
@@ -189,7 +188,6 @@ async function showAddItem() {
     tools.replaceChildren(
       button('Rotate', () => { original = rotatePhoto(original); trace(); }),
       button(rectangle ? 'Trace instead' : 'Rectangle crop', () => { rectangle = !rectangle; trace(); }),
-      button('Use without cropping', () => accept(original).catch(failed)),
     );
     if (!editor.open) editor.showModal();
   };
