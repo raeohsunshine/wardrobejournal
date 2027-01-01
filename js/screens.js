@@ -112,7 +112,7 @@ async function showAddItem() {
 
   const nameInput = el('input', { type: 'text', maxLength: 100, autocomplete: 'off' });
   const fileInput = el('input', { type: 'file', accept: 'image/*' });
-  const preview = el('div', { className: 'large' });
+  const preview = el('div', { className: 'small' });
   const boxes = tags.map(tag => el('input', { type: 'checkbox', value: tag.name }));
   const newTags = el('input', { type: 'text', maxLength: 200, autocomplete: 'off', autocapitalize: 'none' });
   const note = el('p', { className: 'note' });
@@ -122,38 +122,25 @@ async function showAddItem() {
   const photoNote = el('p', { className: 'note' });
   photoNote.setAttribute('role', 'status');
 
+  // The photo editor: a page that opens on top of this one.
+  const hint = el('p', { className: 'note' });
+  hint.setAttribute('role', 'status');
+  const stage = el('div', { className: 'large' }); // the photo being edited
+  const tools = el('div', { className: 'tools' });
+  let original = null;   // the chosen photo, with any rotation
+  let cropped = null;    // the crop waiting to be accepted
+  let opened = null;     // the photo as it was when the editor opened, for Back
+  let rectangle = false; // false: trace a shape, true: drag a box
+
   const failed = error => {
     console.error(error);
+    editor.close();
     photoNote.textContent = 'That photo could not be used. Try another one.';
   };
 
-  let rectangle = false; // false: trace a shape, true: drag a box
-
-  // Step 1: rotate if needed, then trace around the garment or drag a box.
-  const trace = source => {
-    choice += 1;
-    prepared = null;
-    note.textContent = '';
-    photoNote.textContent = (rectangle
-      ? 'Drag from one corner to the opposite corner, then lift.'
-      : 'Draw around the garment with one finger, then lift.') + ' Scroll using the space outside the photo.';
-    const tracer = makeTracer(source, points => {
-      const cropped = cropPhoto(source, points, rectangle ? 0 : 0.04);
-      if (cropped) use(source, cropped).catch(failed);
-      else photoNote.textContent = 'That shape was too small. Try a bigger one.';
-    }, rectangle);
-    preview.replaceChildren(tracer,
-      el('div', { className: 'actions' },
-        button('Rotate', () => trace(rotatePhoto(source))),
-        button(rectangle ? 'Trace instead' : 'Rectangle crop', () => {
-          rectangle = !rectangle;
-          trace(source);
-        })),
-      button('Use without cropping', () => use(source, source).catch(failed)));
-  };
-
-  // Step 2: show what will be saved.
-  const use = async (source, result) => {
+  // Puts the chosen result on the item form, with a small preview.
+  const accept = async result => {
+    editor.close();
     const thisChoice = ++choice;
     prepared = null;
     preview.replaceChildren();
@@ -162,12 +149,49 @@ async function showAddItem() {
     if (thisChoice !== choice || mine !== visit) return;
     prepared = saved;
     note.textContent = '';
-    photoNote.textContent = result === source ? 'Using the whole photo.' : 'Cropped. This is what will be saved.';
-    const actions = el('div', { className: 'actions' }, button('Redo', () => trace(source)));
-    if (result !== source) {
-      actions.append(button('Use without cropping', () => use(source, source).catch(failed)));
-    }
-    preview.replaceChildren(photo(saved.photo, 'Photo to be saved'), actions);
+    photoNote.textContent = '';
+    preview.replaceChildren(photo(saved.photo, 'Photo to be saved'), button('Edit photo', () => trace()));
+  };
+
+  const acceptButton = button('Accept', () => accept(cropped ?? original).catch(failed));
+  const editor = el('dialog', { className: 'editor' },
+    el('div', { className: 'bar' },
+      button('Back', () => { // throws away what was done since the editor opened
+        original = opened;
+        editor.close();
+        if (!prepared) preview.replaceChildren(button('Edit photo', () => trace()));
+      }),
+      acceptButton),
+    hint, stage, tools);
+  editor.setAttribute('aria-label', 'Edit photo');
+  editor.oncancel = event => event.preventDefault(); // only the buttons close it
+
+  // Rotate if needed, then trace around the garment or drag a box.
+  const trace = () => {
+    if (!editor.open) opened = original;
+    cropped = null;
+    acceptButton.disabled = original === opened; // on only once something changed
+    hint.textContent = rectangle
+      ? 'Drag from one corner to the opposite corner, then lift.'
+      : 'Draw around the garment with one finger, then lift.';
+    stage.replaceChildren(makeTracer(original, points => {
+      const result = cropPhoto(original, points, rectangle ? 0 : 0.04);
+      if (!result) { hint.textContent = 'That shape was too small. Try a bigger one.'; return; }
+      cropped = result;
+      acceptButton.disabled = false;
+      hint.textContent = 'Happy with it? Tap Accept.';
+      stage.replaceChildren();
+      result.toBlob(blob => {
+        if (cropped === result && blob) stage.replaceChildren(photo(blob, 'Cropped photo'));
+      }, 'image/jpeg', 0.8);
+      tools.replaceChildren(button('Redo', trace));
+    }, rectangle));
+    tools.replaceChildren(
+      button('Rotate', () => { original = rotatePhoto(original); trace(); }),
+      button(rectangle ? 'Trace instead' : 'Rectangle crop', () => { rectangle = !rectangle; trace(); }),
+      button('Use without cropping', () => accept(original).catch(failed)),
+    );
+    if (!editor.open) editor.showModal();
   };
 
   fileInput.onchange = async () => {
@@ -180,7 +204,10 @@ async function showAddItem() {
     photoNote.textContent = 'Opening photo…';
     try {
       const source = await loadPhoto(file);
-      if (thisChoice === choice && mine === visit) trace(source);
+      if (thisChoice !== choice || mine !== visit) return;
+      original = source;
+      photoNote.textContent = '';
+      trace();
     } catch (error) {
       if (thisChoice === choice) failed(error);
     }
@@ -202,15 +229,14 @@ async function showAddItem() {
     note,
     save,
     button('Cancel', () => showScreen('closet')),
+    editor,
   );
 
   form.onsubmit = async event => {
     event.preventDefault();
     const name = nameInput.value.trim();
     if (!prepared) {
-      note.textContent = preview.querySelector('.tracer')
-        ? 'Trace around the garment first, or tap “Use without cropping”.'
-        : 'Choose a photo first.';
+      note.textContent = 'Choose a photo and accept it first.';
       return;
     }
     if (!name) { note.textContent = 'Give the item a name.'; return; }
