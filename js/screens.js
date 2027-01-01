@@ -1,7 +1,7 @@
 // Screens: what you see. Text is only ever set with textContent, never innerHTML.
 import { addItem, getItem, getItems, getTags, getAll, replaceAll } from './data.js';
 import { makeBackup, readBackup } from './backup.js';
-import { preparePhoto } from './images.js';
+import { loadPhoto, savePhoto, makeTracer, cropPhoto } from './images.js';
 
 let filterTagId = null; // the tag chosen in the closet, or null for all
 let visit = 0;          // goes up on every screen change
@@ -108,7 +108,7 @@ async function showAddItem() {
   if (mine !== visit) return;
 
   let prepared = null; // the shrunk photo, once one is chosen
-  let choice = 0;      // so only the latest chosen photo is used
+  let choice = 0;      // goes up on each photo step, so late results are ignored
 
   const nameInput = el('input', { type: 'text', maxLength: 100, autocomplete: 'off' });
   const fileInput = el('input', { type: 'file', accept: 'image/*' });
@@ -119,27 +119,66 @@ async function showAddItem() {
   note.setAttribute('role', 'status');
   const save = el('button', { type: 'submit', className: 'primary', textContent: 'Save item' });
 
+  const photoNote = el('p', { className: 'note' });
+  photoNote.setAttribute('role', 'status');
+
+  const failed = error => {
+    console.error(error);
+    photoNote.textContent = 'That photo could not be used. Try another one.';
+  };
+
+  // Step 1: trace around the garment.
+  const trace = source => {
+    choice += 1;
+    prepared = null;
+    note.textContent = '';
+    photoNote.textContent = 'Draw around the garment with one finger, then lift. Scroll using the space outside the photo.';
+    const tracer = makeTracer(source, points => {
+      const cropped = cropPhoto(source, points);
+      if (cropped) use(source, cropped).catch(failed);
+      else photoNote.textContent = 'That shape was too small. Draw all the way around the garment.';
+    });
+    preview.replaceChildren(tracer,
+      button('Use without cropping', () => use(source, source).catch(failed)));
+  };
+
+  // Step 2: show what will be saved.
+  const use = async (source, result) => {
+    const thisChoice = ++choice;
+    prepared = null;
+    preview.replaceChildren();
+    photoNote.textContent = 'Preparing photo…';
+    const saved = await savePhoto(result);
+    if (thisChoice !== choice || mine !== visit) return;
+    prepared = saved;
+    note.textContent = '';
+    photoNote.textContent = result === source ? 'Using the whole photo.' : 'Cropped. This is what will be saved.';
+    const actions = el('div', { className: 'actions' }, button('Redo', () => trace(source)));
+    if (result !== source) {
+      actions.append(button('Use without cropping', () => use(source, source).catch(failed)));
+    }
+    preview.replaceChildren(photo(saved.photo, 'Photo to be saved'), actions);
+  };
+
   fileInput.onchange = async () => {
     const thisChoice = ++choice;
     prepared = null;
     preview.replaceChildren();
+    photoNote.textContent = '';
     const file = fileInput.files[0];
-    if (!file) { note.textContent = ''; return; }
-    note.textContent = 'Preparing photo…';
+    if (!file) return;
+    photoNote.textContent = 'Opening photo…';
     try {
-      const result = await preparePhoto(file);
-      if (thisChoice !== choice || mine !== visit) return;
-      prepared = result;
-      preview.replaceChildren(photo(result.photo, 'Chosen photo'));
-      note.textContent = '';
+      const source = await loadPhoto(file);
+      if (thisChoice === choice && mine === visit) trace(source);
     } catch (error) {
-      console.error(error);
-      if (thisChoice === choice) note.textContent = 'That photo could not be opened. Try another one.';
+      if (thisChoice === choice) failed(error);
     }
   };
 
   const form = el('form', { noValidate: true },
     el('label', {}, 'Photo', fileInput),
+    photoNote,
     preview,
     el('label', {}, 'Name', nameInput),
   );
@@ -158,7 +197,12 @@ async function showAddItem() {
   form.onsubmit = async event => {
     event.preventDefault();
     const name = nameInput.value.trim();
-    if (!prepared) { note.textContent = 'Choose a photo first.'; return; }
+    if (!prepared) {
+      note.textContent = preview.querySelector('.tracer')
+        ? 'Trace around the garment first, or tap “Use without cropping”.'
+        : 'Choose a photo first.';
+      return;
+    }
     if (!name) { note.textContent = 'Give the item a name.'; return; }
 
     const typed = newTags.value.split(',').map(t => t.trim()).filter(Boolean);
