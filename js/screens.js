@@ -1,7 +1,7 @@
 // Screens: what you see. Text is only ever set with textContent, never innerHTML.
 import { addItem, getItem, getItems, getTags, getAll, replaceAll } from './data.js';
 import { makeBackup, readBackup } from './backup.js';
-import { loadPhoto, savePhoto, makeTracer, cropPhoto } from './images.js';
+import { loadPhoto, savePhoto, makeTracer, cropPhoto, rotatePhoto } from './images.js';
 
 let filterTagId = null; // the tag chosen in the closet, or null for all
 let visit = 0;          // goes up on every screen change
@@ -127,18 +127,28 @@ async function showAddItem() {
     photoNote.textContent = 'That photo could not be used. Try another one.';
   };
 
-  // Step 1: trace around the garment.
+  let rectangle = false; // false: trace a shape, true: drag a box
+
+  // Step 1: rotate if needed, then trace around the garment or drag a box.
   const trace = source => {
     choice += 1;
     prepared = null;
     note.textContent = '';
-    photoNote.textContent = 'Draw around the garment with one finger, then lift. Scroll using the space outside the photo.';
+    photoNote.textContent = (rectangle
+      ? 'Drag from one corner to the opposite corner, then lift.'
+      : 'Draw around the garment with one finger, then lift.') + ' Scroll using the space outside the photo.';
     const tracer = makeTracer(source, points => {
-      const cropped = cropPhoto(source, points);
+      const cropped = cropPhoto(source, points, rectangle ? 0 : 0.04);
       if (cropped) use(source, cropped).catch(failed);
-      else photoNote.textContent = 'That shape was too small. Draw all the way around the garment.';
-    });
+      else photoNote.textContent = 'That shape was too small. Try a bigger one.';
+    }, rectangle);
     preview.replaceChildren(tracer,
+      el('div', { className: 'actions' },
+        button('Rotate', () => trace(rotatePhoto(source))),
+        button(rectangle ? 'Trace instead' : 'Rectangle crop', () => {
+          rectangle = !rectangle;
+          trace(source);
+        })),
       button('Use without cropping', () => use(source, source).catch(failed)));
   };
 
